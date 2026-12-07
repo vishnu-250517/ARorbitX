@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#040814" />
+  <meta name="description" content="AR OrbitX — Interactive 3D & WebXR AR satellite orbital explorer featuring real-time Keplerian mechanics and telemetry." />
+  <title>AR OrbitX — 3D &amp; WebXR Orbital Explorer</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Orbitron:wght@600;700;800&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="./styles.css" />
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- Full-screen WebGL / WebXR Canvas Mount -->
+  <div id="scene-container" aria-label="3D Earth and Satellite Orbital Scene"></div>
+
+  <!-- Interactive Sci-Fi Glassmorphism HUD Overlay (also used as WebXR DOM Overlay) -->
+  <div id="hud-overlay">
+    <!-- Top Header -->
+    <header class="hud-header glass-panel">
+      <div class="brand-group">
+        <div class="brand-emblem" aria-hidden="true">
+          <span class="orbit-ring"></span>
+          <span class="planet-core"></span>
+        </div>
+        <div class="brand-text">
+          <h1 class="app-title">AR OrbitX</h1>
+          <div class="status-line">
+            <span id="sim-status-dot" class="status-dot live"></span>
+            <span id="sim-status-label">ORBITAL TELEMETRY LIVE</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <button id="btn-reset-view" class="hud-btn secondary" type="button" title="Reset camera to Earth overview">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+            <path d="M3 3v5h5" />
+          </svg>
+          <span>Reset View</span>
+        </button>
+
+        <button id="btn-enter-ar" class="hud-btn primary" type="button" title="Launch WebXR Augmented Reality mode">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z" />
+            <path d="M12 12l8-4.5" />
+            <path d="M12 12v9" />
+            <path d="M12 12L4 7.5" />
+          </svg>
+          <span id="btn-enter-ar-label">Enter AR</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- AR Status Banner (visible only in AR or when showing AR notices) -->
+    <div id="ar-banner" class="ar-banner glass-panel hidden" role="status" aria-live="polite">
+      <div class="ar-banner-content">
+        <span class="ar-pulse-dot" aria-hidden="true"></span>
+        <span id="ar-banner-text">Scan a flat floor or table, then tap to place the Earth system.</span>
+      </div>
+      <div id="ar-live-tools" class="ar-live-tools hidden">
+        <label class="ar-scale-control" for="ar-scale-slider">
+          <span>Scale</span>
+          <input id="ar-scale-slider" type="range" min="0.06" max="0.65" step="0.01" value="0.18" />
+          <span id="ar-scale-value" class="mono">0.18m</span>
+        </label>
+        <button id="btn-ar-reposition" class="hud-btn ghost small" type="button">Reposition</button>
+      </div>
+    </div>
+
+    <!-- Transient Toast Notification -->
+    <div id="toast-notification" class="toast-notification glass-panel hidden" role="alert"></div>
+
+    <!-- Bottom HUD Dock -->
+    <div class="hud-bottom-dock">
+      <!-- Satellite Selector Bar -->
+      <nav class="selector-bar glass-panel" aria-label="Satellite Selector">
+        <button class="sat-pill active" data-target="overview" type="button">
+          <span class="pill-dot overview"></span>
+          <span>Overview</span>
+        </button>
+        <button class="sat-pill" data-target="cubesat" type="button">
+          <span class="pill-dot" style="--dot-color: #38bdf8;"></span>
+          <span>CubeSat</span>
+        </button>
+        <button class="sat-pill" data-target="gps" type="button">
+          <span class="pill-dot" style="--dot-color: #f59e0b;"></span>
+          <span>GPS Block III</span>
+        </button>
+        <button class="sat-pill" data-target="hubble" type="button">
+          <span class="pill-dot" style="--dot-color: #c084fc;"></span>
+          <span>Hubble</span>
+        </button>
+        <button class="sat-pill" data-target="starlink" type="button">
+          <span class="pill-dot" style="--dot-color: #22d3ee;"></span>
+          <span>Starlink</span>
+        </button>
+        <button class="sat-pill" data-target="iss" type="button">
+          <span class="pill-dot" style="--dot-color: #34d399;"></span>
+          <span>ISS</span>
+        </button>
+      </nav>
+
+      <!-- Main Lower Panels: Telemetry Card + Simulation Controls -->
+      <div class="hud-panels-row">
+        <!-- Live Telemetry Card -->
+        <section id="telemetry-card" class="telemetry-card glass-panel" aria-label="Live Satellite Telemetry">
+          <div class="telemetry-header">
+            <div class="telemetry-title-wrap">
+              <span id="telemetry-accent-bar" class="telemetry-accent"></span>
+              <div>
+                <div class="telemetry-kicker">TELEMETRY STREAM</div>
+                <h2 id="telemetry-name" class="telemetry-name">Earth Orbital Overview</h2>
+              </div>
+            </div>
+            <div class="telemetry-header-right">
+              <span id="telemetry-orbit-badge" class="orbit-badge">LEO / MEO</span>
+              <button id="btn-toggle-telemetry" class="collapse-btn" type="button" aria-expanded="true" aria-label="Collapse telemetry panel">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M6 9l6 6 6-6" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div id="telemetry-body" class="telemetry-body">
+            <div class="telemetry-grid">
+              <div class="metric-cell">
+                <span class="metric-label">ALTITUDE</span>
+                <span id="metric-altitude" class="metric-value mono">408 – 20,200 km</span>
+              </div>
+              <div class="metric-cell">
+                <span class="metric-label">VELOCITY</span>
+                <span id="metric-speed" class="metric-value mono">3.87 – 7.66 km/s</span>
+              </div>
+              <div class="metric-cell">
+                <span class="metric-label">LATITUDE</span>
+                <span id="metric-lat" class="metric-value mono">0.00° N</span>
+              </div>
+              <div class="metric-cell">
+                <span class="metric-label">LONGITUDE</span>
+                <span id="metric-lon" class="metric-value mono">0.00° E</span>
+              </div>
+            </div>
+
+            <div class="telemetry-meta-row">
+              <span id="metric-inclination" class="meta-chip mono">INC: MULTI</span>
+              <span id="metric-period" class="meta-chip mono">ACTIVE: 5 CRAFT</span>
+            </div>
+
+            <p id="telemetry-description" class="telemetry-description">
+              Tracking 5 active spacecraft across Low Earth Orbit (LEO) and Medium Earth Orbit (MEO). Click any satellite in 3D space or select a pill above to lock camera and inspect live orbital telemetry.
+            </p>
+          </div>
+        </section>
+
+        <!-- Simulation Controls -->
+        <section class="controls-card glass-panel" aria-label="Simulation Controls">
+          <div class="controls-row">
+            <button id="btn-play-pause" class="hud-btn control-btn" type="button" aria-pressed="false">
+              <svg id="icon-pause" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <rect x="6" y="4" width="4" height="16" rx="1" />
+                <rect x="14" y="4" width="4" height="16" rx="1" />
+              </svg>
+              <svg id="icon-play" class="hidden" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M6 4l14 8-14 8V4z" />
+              </svg>
+              <span id="play-pause-label">Pause</span>
+            </button>
+
+            <button id="btn-toggle-orbits" class="hud-btn control-btn active" type="button" aria-pressed="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <ellipse cx="12" cy="12" rx="10" ry="4.5" transform="rotate(-24 12 12)" />
+                <circle cx="12" cy="12" r="2.2" fill="currentColor" />
+              </svg>
+              <span id="orbits-toggle-label">Orbits: ON</span>
+            </button>
+          </div>
+
+          <div class="speed-control">
+            <div class="speed-header">
+              <label for="speed-slider">ORBIT SPEED MULTIPLIER</label>
+              <span id="speed-value" class="speed-badge mono">1.0x</span>
+            </div>
+            <input id="speed-slider" type="range" min="0.5" max="10" step="0.5" value="1" />
+            <div class="speed-ticks mono" aria-hidden="true">
+              <span>0.5x</span>
+              <span>2.5x</span>
+              <span>5.0x</span>
+              <span>7.5x</span>
+              <span>10x</span>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- Optional Satellite Target Reticle Overlay (projected in 3D mode) -->
+  <div id="sat-marker-layer" aria-hidden="true">
+    <div id="selected-reticle" class="selected-reticle hidden">
+      <span class="reticle-corner tl"></span>
+      <span class="reticle-corner tr"></span>
+      <span class="reticle-corner bl"></span>
+      <span class="reticle-corner br"></span>
+      <span id="reticle-label" class="reticle-label mono"></span>
+    </div>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
